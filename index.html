@@ -60,10 +60,16 @@ h2{margin:0;font-size:1.1rem}
     <button id="sample"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg>サンプル</button>
     <button id="clear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/></svg>全部消す</button>
   </div>
+  <div id="incoming" class="switch" hidden>
+    <span>共有されたコードがあります<br><span class="note">知らない人のコードには注意してください</span></span>
+    <button id="accept">読み込む</button>
+  </div>
   <div class="window">
     <div class="tab"><span>コード</span><span id="size">0文字</span></div>
     <textarea id="code" aria-label="HTMLコード" placeholder="ここを長押しして、コードをペースト" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
   </div>
+  <button id="share">共有リンクを作る</button>
+  <div class="row"><input id="link" aria-label="共有リンク" readonly hidden></div>
   <section class="saves">
     <h2>保存</h2>
     <div class="row"><input id="name" aria-label="保存する名前" placeholder="名前（例：ゲーム1）" maxlength="40"><button id="store">保存する</button></div>
@@ -208,6 +214,58 @@ h2{margin:0;font-size:1.1rem}
     if (write([{ name, code }, ...data.filter(x => x.name !== name)])) { show(); say('「' + name + '」を保存しました。'); }
   };
   show();
+
+  // 共有リンク：コードは圧縮してURLの#以降に入れる（サーバーには送られない）
+  const pipe = (data, stream) => new Blob([data]).stream().pipeThrough(stream).getReader();
+  async function readAll(reader, max) {
+    const parts = []; let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return new Blob(parts);
+      total += value.length;
+      if (total > max) throw new Error('too large');
+      parts.push(value);
+    }
+  }
+  $('share').onclick = async () => {
+    const code = extract($('code').value);
+    if (!code.trim()) return say('共有するコードを入力してください。');
+    let url;
+    try {
+      const zipped = await readAll(pipe(code, new CompressionStream('deflate-raw')), 1000000);
+      let bin = '';
+      for (const b of new Uint8Array(await zipped.arrayBuffer())) bin += String.fromCharCode(b);
+      const data = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      if (data.length > 30000) return say('コードが大きすぎて、リンクにできません。');
+      url = location.href.split('#')[0] + '#c=' + data;
+    } catch { return say('このブラウザでは共有リンクを作れません。'); }
+    $('link').value = url;
+    $('link').hidden = false;
+    try { await navigator.clipboard.writeText(url); say('リンクをコピーしました。'); }
+    catch { $('link').select(); say('下の欄のリンクを長押ししてコピーしてください。'); }
+  };
+  const shared = () => location.hash.startsWith('#c=') ? location.hash.slice(3) : '';
+  const checkShared = () => { $('incoming').hidden = !shared(); };
+  $('accept').onclick = async () => {
+    if ($('code').value && !twice('accept', 'もう一度押すと読み込みます。今の未保存のコードは消えます。')) return;
+    try {
+      const data = shared();
+      if (data.length > 30000) throw new Error('too long');
+      const bin = atob(data.replace(/-/g, '+').replace(/_/g, '/'));
+      const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+      const out = await readAll(pipe(bytes, new DecompressionStream('deflate-raw')), 2000000);
+      const code = await out.text();
+      if (code.length > 500000) throw new Error('too long');
+      $('code').value = code;
+      $('cdn').checked = false;
+      $('name').value = '';
+      save(); say('読み込みました。「実行する」で遊べます。');
+    } catch { say('リンクを読み込めません。途中で切れている可能性があります。'); }
+    history.replaceState(null, '', location.pathname + location.search);
+    checkShared();
+  };
+  addEventListener('hashchange', checkShared);
+  checkShared();
 
   $('run').onclick = run;
   $('rerun').onclick = run;
