@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdn.tailwindcss.com; style-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src data: blob:; media-src data: blob:; worker-src blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>おためし箱｜HTML実行サンドボックス</title>
+<style>
+:root{--bg:#141033;--panel:#211b4d;--line:#453b8a;--ink:#f3f1ff;--sub:#b7b0e6;--cyan:#3ee6e0;--pink:#ff6ac1;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 90% 0,#4b2a86 0,transparent 45%),radial-gradient(circle at 0 40%,#173f6b 0,transparent 40%),var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:20px 16px;display:flex;flex-direction:column;gap:16px}
+.brand{display:flex;align-items:center;gap:14px}
+.brand svg{width:56px;height:56px;flex:none;filter:drop-shadow(0 0 10px #3ee6e088)}
+h1{margin:0;font-size:2rem;font-weight:900;line-height:1.2}
+p{margin:0}
+.sub,.note{color:var(--sub);font-size:.875rem}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font:inherit;font-weight:700;min-height:44px;display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink)}
+button:active{transform:scale(.97)}
+:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+.tools{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.tools button{flex-direction:column;font-size:.8rem;padding:10px 4px}
+.tools svg{color:var(--cyan)}
+.window{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#0d0a26;box-shadow:0 12px 40px #0008}
+.tab{display:flex;justify-content:space-between;padding:8px 14px;background:var(--panel);font-size:.85rem;font-weight:700}
+.tab span:last-child{color:var(--sub);font-weight:400}
+textarea{display:block;width:100%;height:38vh;padding:12px;border:0;background:transparent;color:#d9f9ff;font:16px/1.5 ui-monospace,monospace;white-space:pre}
+.switch{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;background:var(--panel);border-radius:12px}
+.switch input{appearance:none;width:52px;height:30px;flex:none;margin:0;border-radius:99px;background:var(--line);position:relative}
+.switch input::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s}
+.switch input:checked{background:var(--pink)}
+.switch input:checked::after{left:25px}
+#status{position:fixed;z-index:1;top:calc(8px + env(safe-area-inset-top));left:12px;right:12px;max-width:600px;margin:auto;padding:10px 14px;background:var(--panel);border:2px solid var(--pink);border-radius:12px;font-weight:700}
+#status:empty{display:none}
+#run{min-height:58px;font-size:1.25rem;border:0;color:#10092b;background:linear-gradient(90deg,var(--cyan),var(--pink));box-shadow:0 6px 24px #ff6ac155;position:sticky;bottom:calc(10px + env(safe-area-inset-bottom))}
+#stage{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px}
+.warn{font-size:.75rem;text-align:center;padding:4px;background:#ffd166;color:#241800;font-weight:700}
+#holder{flex:1;min-height:0;background:#fff}
+iframe{width:100%;height:100%;border:0;display:block;color-scheme:light}
+#log{margin:0;max-height:35vh;overflow:auto;padding:10px;font-size:.8rem;white-space:pre-wrap;word-break:break-all}
+.row{display:flex;gap:8px}
+.row input{flex:1;min-width:0;font:16px system-ui,sans-serif;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:#0d0a26;color:var(--ink)}
+.saves{display:flex;flex-direction:column;gap:8px}
+h2{margin:0;font-size:1.1rem}
+#list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+#list button:first-child{flex:1;min-width:0;justify-content:flex-start;overflow-wrap:anywhere;text-align:left}
+</style>
+</head>
+<body>
+<main id="editor">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" aria-hidden="true" style="color:var(--cyan)"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>
+    <div><h1>おためし箱</h1><p class="sub">AIが作ったHTMLを、隔離された画面で試す</p></div>
+  </div>
+  <div class="tools">
+    <button id="sample"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg>サンプル</button>
+    <button id="clear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/></svg>全部消す</button>
+  </div>
+  <div class="window">
+    <div class="tab"><span>コード</span><span id="size">0文字</span></div>
+    <textarea id="code" aria-label="HTMLコード" placeholder="ここを長押しして、コードをペースト" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+  </div>
+  <section class="saves">
+    <h2>保存</h2>
+    <div class="row"><input id="name" aria-label="保存する名前" placeholder="名前（例：ゲーム1）" maxlength="40"><button id="store">保存する</button></div>
+    <ul id="list"></ul>
+  </section>
+  <label class="switch"><span>外部ライブラリを許可<br><span class="note">必要なときだけオンにしてください</span></span><input type="checkbox" id="cdn"></label>
+  <p class="note">パスワード、APIキー、個人情報は入力しないでください。</p>
+  <p id="status" role="status"></p>
+  <button id="run"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>実行する</button>
+</main>
+
+<section id="stage" hidden>
+  <header>
+    <button id="back">戻る</button>
+    <button id="rerun">再実行</button>
+    <button id="logBtn">ログ 0</button>
+  </header>
+  <p class="warn">貼り付けたコードの画面です。パスワードを入力しないでください</p>
+  <div id="holder"></div>
+  <pre id="log" hidden></pre>
+</section>
+
+<script>
+'use strict';
+(() => {
+  const $ = id => document.getElementById(id);
+  const KEY = 'otameshibako:code';
+  let frame = null, count = 0;
+
+  const size = () => { $('size').textContent = $('code').value.length.toLocaleString() + '文字'; };
+  const save = () => { size(); try { localStorage.setItem(KEY, $('code').value); } catch {} };
+  let sayTimer;
+  const say = text => {
+    $('status').textContent = text;
+    clearTimeout(sayTimer);
+    sayTimer = setTimeout(() => { $('status').textContent = ''; }, 4000);
+  };
+  const extract = text => {
+    const m = text.match(/```(?:html)?[ \t]*\r?\n([\s\S]*?)\r?\n```/i);
+    return m ? m[1] : text;
+  };
+  try { $('code').value = localStorage.getItem(KEY) || ''; } catch {}
+  size();
+
+  // 実行画面の先頭に入れる準備コード（一時保存の代用品とログ送信）
+  const hook = `<script>(() => {
+    for (const name of ['localStorage', 'sessionStorage']) {
+      const m = new Map();
+      Object.defineProperty(window, name, { value: {
+        getItem: k => m.has(String(k)) ? m.get(String(k)) : null,
+        setItem: (k, v) => { m.set(String(k), String(v)); },
+        removeItem: k => { m.delete(String(k)); },
+        clear: () => m.clear(),
+        key: i => [...m.keys()][i] ?? null,
+        get length() { return m.size; }
+      } });
+    }
+    const send = a => parent.postMessage({ log: a.map(String).join(' ') }, '*');
+    addEventListener('error', e => send(['エラー:', e.message]));
+    addEventListener('unhandledrejection', e => send(['エラー:', e.reason]));
+    addEventListener('securitypolicyviolation', e => send(['安全のためブロック:', e.blockedURI || e.violatedDirective]));
+    for (const k of ['log', 'warn', 'error']) {
+      const orig = console[k].bind(console);
+      console[k] = (...a) => { orig(...a); try { send(a); } catch {} };
+    }
+  })();<\/script>`;
+  const strict = `<meta http-equiv="Content-Security-Policy" content="script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; font-src data:">`;
+
+  function stop() { if (frame) frame.remove(); frame = null; }
+
+  function run() {
+    const code = extract($('code').value);
+    if (!code.trim()) return say('コードを貼り付けてから実行してください。');
+    if (code.length > 500000) return say('コードが長すぎます（50万文字まで）。');
+    say(''); save(); stop();
+    count = 0;
+    $('log').textContent = '';
+    $('logBtn').textContent = 'ログ 0';
+    $('editor').hidden = true;
+    $('stage').hidden = false;
+    frame = document.createElement('iframe');
+    // allow-same-origin は絶対に追加しないこと（隔離が壊れます）
+    frame.setAttribute('sandbox', 'allow-scripts allow-modals allow-forms');
+    frame.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'");
+    frame.title = '実行画面';
+    frame.srcdoc = '<!DOCTYPE html><meta charset="UTF-8">' + ($('cdn').checked ? '' : strict) + hook
+      + code.replace(/^\s*<!doctype[^>]*>/i, '');
+    $('holder').append(frame);
+  }
+
+  addEventListener('message', e => {
+    if (!frame || e.source !== frame.contentWindow || typeof e.data?.log !== 'string') return;
+    if (++count > 100) return;
+    $('log').textContent += e.data.log.slice(0, 500) + '\n';
+    $('logBtn').textContent = 'ログ ' + count;
+  });
+
+  const SAVES = 'otameshibako:saves';
+  function load() {
+    try {
+      const data = JSON.parse(localStorage.getItem(SAVES) || '[]');
+      return Array.isArray(data) ? data : null;
+    } catch { return null; }
+  }
+  function write(data) {
+    try { localStorage.setItem(SAVES, JSON.stringify(data)); return true; }
+    catch { say('保存できませんでした。容量不足か、この画面では保存が使えません。'); return false; }
+  }
+  function button(text, action) {
+    const b = document.createElement('button');
+    b.textContent = text;
+    b.onclick = action;
+    return b;
+  }
+  function show() {
+    $('list').textContent = '';
+    for (const item of load() || []) {
+      const li = document.createElement('li');
+      li.className = 'row';
+      li.append(
+        button(item.name, () => {
+          const now = $('code').value;
+          if (now && now !== item.code && !twice('open:' + item.name, 'もう一度押すと開きます。今の未保存のコードは消えます。')) return;
+          $('code').value = item.code;
+          $('name').value = item.name;
+          save(); say('「' + item.name + '」を開きました。');
+        }),
+        button('削除', () => {
+          if (!twice('del:' + item.name, 'もう一度押すと「' + item.name + '」を削除します。')) return;
+          const data = load();
+          if (data && write(data.filter(x => x.name !== item.name))) show();
+        })
+      );
+      $('list').append(li);
+    }
+  }
+  $('store').onclick = () => {
+    const name = $('name').value.trim(), code = $('code').value, data = load();
+    if (!name || !code.trim()) return say('名前とコードの両方を入力してください。');
+    if (!data) return say('保存データを読み込めないため、保存を中止しました。');
+    if (data.some(x => x.name === name) && !twice('store:' + name, 'もう一度押すと「' + name + '」を上書きします。')) return;
+    if (write([{ name, code }, ...data.filter(x => x.name !== name)])) { show(); say('「' + name + '」を保存しました。'); }
+  };
+  show();
+
+  $('run').onclick = run;
+  $('rerun').onclick = run;
+  $('back').onclick = () => { stop(); $('stage').hidden = true; $('editor').hidden = false; };
+  $('logBtn').onclick = () => { $('log').hidden = !$('log').hidden; };
+  $('code').oninput = save;
+  // 確認ダイアログが使えない画面もあるため、2回タップで確定する
+  let armed = null, timer;
+  function twice(id, message = 'もう一度押すと、今のコードが消えます。') {
+    if (armed === id) { armed = null; say(''); return true; }
+    armed = id;
+    say(message);
+    clearTimeout(timer);
+    timer = setTimeout(() => { armed = null; say(''); }, 4000);
+    return false;
+  }
+  $('clear').onclick = () => {
+    if (twice('clear')) { $('code').value = ''; save(); }
+  };
+  $('sample').onclick = () => {
+    if ($('code').value && !twice('sample')) return;
+    $('code').value = `<meta name="viewport" content="width=device-width, initial-scale=1">
+<button id="b" style="font-size:2rem;margin:2rem">タップ: 0</button>
+<script>
+  let n = 0;
+  b.onclick = () => { b.textContent = 'タップ: ' + ++n; console.log(n); };
+<\/script>`;
+    save();
+  };
+})();
+</script>
+</body>
+</html>
